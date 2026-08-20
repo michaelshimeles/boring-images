@@ -1,0 +1,149 @@
+const JSON_HEADERS = {
+  "content-type": "application/json; charset=utf-8",
+  "cache-control": "no-store",
+  "x-content-type-options": "nosniff",
+};
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+
+    if (url.pathname === "/api/upload" && request.method === "POST") {
+      return upload(request, env);
+    }
+
+    if (url.pathname.startsWith("/api/")) {
+      return json({ error: "Not found" }, 404);
+    }
+
+    return env.ASSETS.fetch(request);
+  },
+};
+
+async function upload(request, env) {
+  if (!env.UPLOAD_PASSWORD) {
+    return json({ error: "Upload access is not configured" }, 503);
+  }
+
+  const suppliedPassword = getBearerToken(request.headers.get("authorization"));
+  if (!constantTimeEqual(suppliedPassword, env.UPLOAD_PASSWORD)) {
+    return json({ error: "That upload key is not valid" }, 401, {
+      "www-authenticate": 'Bearer realm="Boring Images"',
+    });
+  }
+
+  if (!request.body) {
+    return json({ error: "Choose a file to upload" }, 400);
+  }
+
+  const originalName = decodeFileName(request.headers.get("x-file-name"));
+  if (!originalName) {
+    return json({ error: "The file name is missing" }, 400);
+  }
+
+  const contentType = cleanContentType(request.headers.get("content-type"));
+  const key = createObjectKey(originalName);
+
+  try {
+    const object = await env.FILES.put(key, request.body, {
+      httpMetadata: {
+        contentType,
+        contentDisposition: contentDisposition(originalName),
+        cacheControl: "public, max-age=31536000, immutable",
+      },
+      customMetadata: {
+        originalName: originalName.slice(0, 1024),
+      },
+    });
+
+    const publicUrl = `${env.PUBLIC_BUCKET_URL.replace(/\/$/, "")}/${encodeObjectKey(key)}`;
+    return json(
+      {
+        url: publicUrl,
+        key,
+        name: originalName,
+        size: object.size,
+        uploadedAt: object.uploaded?.toISOString?.() ?? new Date().toISOString(),
+      },
+      201,
+    );
+  } catch (error) {
+    console.error("R2 upload failed", error);
+    return json({ error: "Cloudflare could not store this file. Please try again." }, 502);
+  }
+}
+
+function getBearerToken(header) {
+  if (!header?.startsWith("Bearer ")) return "";
+  return header.slice(7);
+}
+
+function constantTimeEqual(left, right) {
+  const encoder = new TextEncoder();
+  const a = encoder.encode(left);
+  const b = encoder.encode(right);
+  const length = Math.max(a.length, b.length);
+  let mismatch = a.length ^ b.length;
+
+  for (let index = 0; index < length; index += 1) {
+    mismatch |= (a[index] ?? 0) ^ (b[index] ?? 0);
+  }
+
+  return mismatch === 0;
+}
+
+function decodeFileName(value) {
+  if (!value || value.length > 4096) return "";
+
+  try {
+    return decodeURIComponent(value).replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 1024);
+  } catch {
+    return "";
+  }
+}
+
+function cleanContentType(value) {
+  if (!value || value.length > 200 || /[\r\n]/.test(value)) {
+    return "application/octet-stream";
+  }
+  return value;
+}
+
+function createObjectKey(originalName) {
+  const now = new Date();
+  const year = now.getUTCFullYear();
+  const month = String(now.getUTCMonth() + 1).padStart(2, "0");
+  const safeName = originalName
+    .normalize("NFKD")
+    .replace(/[\\/]+/g, "-")
+    .replace(/[^a-zA-Z0-9._ -]/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^[-.]+|[-.]+$/g, "")
+    .slice(0, 120) || "file";
+
+  return `uploads/${year}/${month}/${crypto.randomUUID()}-${safeName}`;
+}
+
+function encodeObjectKey(key) {
+  return key.split("/").map(encodeURIComponent).join("/");
+}
+
+function contentDisposition(name) {
+  const fallback = name.replace(/[^a-zA-Z0-9._ -]/g, "_").replace(/["\\]/g, "_").slice(0, 150) || "file";
+  return `inline; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+}
+
+function json(body, status, extraHeaders = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...JSON_HEADERS, ...extraHeaders },
+  });
+}
+
+export const internals = {
+  constantTimeEqual,
+  createObjectKey,
+  decodeFileName,
+  encodeObjectKey,
+};

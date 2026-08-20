@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "your-r2-uploader",
+  "main": "src/index.js",
+  "compatibility_date": "2026-08-20",
+  "workers_dev": true,
+  "preview_urls": true,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "r2_buckets": [
+    {
+      "binding": "FILES",
+      "bucket_name": "your-r2-bucket"
+    }
+  ],
+  "vars": {
+    "PUBLIC_BUCKET_URL": "https://YOUR_PUBLIC_BUCKET_ID.r2.dev"
+  }
+}

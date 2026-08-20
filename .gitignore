@@ -1,0 +1,8 @@
+node_modules/
+.wrangler/
+.dev.vars
+wrangler.production.jsonc
+*.log
+browser-check.png
+browser-uploaded.png
+browser-mobile.png

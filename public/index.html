@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f2f0ea" />
+    <meta
+      name="description"
+      content="A private, simple uploader for shareable Cloudflare R2 links."
+    />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'"
+    />
+    <title>Boring Images — R2 file drop</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <div class="noise" aria-hidden="true"></div>
+    <main class="shell">
+      <header class="masthead">
+        <a class="brand" href="/" aria-label="Boring Images home">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>BORING IMAGES</span>
+        </a>
+        <div class="privacy"><span aria-hidden="true"></span> PRIVATE UPLOAD</div>
+      </header>
+
+      <section class="intro" aria-labelledby="page-title">
+        <p class="eyebrow">CLOUDFLARE R2 / PERSONAL DROP</p>
+        <h1 id="page-title">Drop a file.<br /><em>Keep the link.</em></h1>
+        <p class="lede">
+          Any file goes in. A public, shareable R2 URL comes out.
+        </p>
+      </section>
+
+      <section class="access-panel" id="access-panel" aria-labelledby="access-title">
+        <div>
+          <p class="panel-label" id="access-title">UPLOAD ACCESS</p>
+          <p class="panel-copy">Enter your private key once on this device.</p>
+        </div>
+        <form id="access-form" class="access-form">
+          <label class="sr-only" for="access-key">Upload key</label>
+          <input
+            id="access-key"
+            name="access-key"
+            type="password"
+            autocomplete="current-password"
+            placeholder="Upload key"
+            required
+          />
+          <button type="submit">UNLOCK <span aria-hidden="true">→</span></button>
+        </form>
+      </section>
+
+      <section class="uploader is-locked" id="uploader" aria-label="File uploader">
+        <input id="file-input" type="file" multiple hidden />
+        <button class="drop-zone" id="drop-zone" type="button" disabled>
+          <span class="upload-icon" aria-hidden="true">
+            <svg viewBox="0 0 48 48" role="img">
+              <path d="M24 34V12m0 0-8 8m8-8 8 8M10 29v8h28v-8" />
+            </svg>
+          </span>
+          <span class="drop-title">DRAG &amp; DROP</span>
+          <span class="drop-subtitle">or click to choose files</span>
+          <span class="drop-rule" aria-hidden="true"></span>
+          <span class="drop-note">Original quality · Permanent public URL</span>
+        </button>
+      </section>
+
+      <section class="results" id="results" aria-labelledby="results-title" hidden>
+        <div class="results-heading">
+          <h2 id="results-title">RECENT UPLOADS</h2>
+          <button class="text-button" id="clear-results" type="button">CLEAR</button>
+        </div>
+        <ol id="result-list"></ol>
+      </section>
+
+      <footer>
+        <p>Stored on Cloudflare R2</p>
+        <button class="text-button" id="lock-button" type="button" hidden>LOCK UPLOADER</button>
+      </footer>
+    </main>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+  </body>
+</html>
