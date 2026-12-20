@@ -4,12 +4,21 @@ const JSON_HEADERS = {
   "x-content-type-options": "nosniff",
 };
 
+const OBJECT_ROUTE = "/api/object/";
+// Matches the keys createObjectKey makes, so the upload key cannot delete anything else in the bucket.
+const UPLOADED_KEY =
+  /^uploads\/\d{4}\/\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-[A-Za-z0-9._-]{1,120}$/;
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/upload" && request.method === "POST") {
       return upload(request, env);
+    }
+
+    if (url.pathname.startsWith(OBJECT_ROUTE) && request.method === "DELETE") {
+      return deleteObject(url.pathname.slice(OBJECT_ROUTE.length), request, env);
     }
 
     if (url.pathname.startsWith("/api/")) {
@@ -21,16 +30,8 @@ export default {
 };
 
 async function upload(request, env) {
-  if (!env.UPLOAD_PASSWORD) {
-    return json({ error: "Upload access is not configured" }, 503);
-  }
-
-  const suppliedPassword = getBearerToken(request.headers.get("authorization"));
-  if (!constantTimeEqual(suppliedPassword, env.UPLOAD_PASSWORD)) {
-    return json({ error: "That upload key is not valid" }, 401, {
-      "www-authenticate": 'Bearer realm="Boring Images"',
-    });
-  }
+  const denied = checkUploadKey(request, env);
+  if (denied) return denied;
 
   if (!request.body) {
     return json({ error: "Choose a file to upload" }, 400);
@@ -71,6 +72,41 @@ async function upload(request, env) {
     console.error("R2 upload failed", error);
     return json({ error: "Cloudflare could not store this file. Please try again." }, 502);
   }
+}
+
+async function deleteObject(encodedKey, request, env) {
+  const denied = checkUploadKey(request, env);
+  if (denied) return denied;
+
+  const key = decodeObjectKey(encodedKey);
+  if (!UPLOADED_KEY.test(key)) {
+    return json({ error: "That object key is not valid" }, 400);
+  }
+
+  try {
+    const existing = await env.FILES.head(key);
+    await env.FILES.delete(key);
+    // Deleting an object that is already gone still succeeds, so callers can retry safely.
+    return json({ deleted: true, key, existed: existing !== null }, 200);
+  } catch (error) {
+    console.error("R2 delete failed", error);
+    return json({ error: "Cloudflare could not delete this file. Please try again." }, 502);
+  }
+}
+
+function checkUploadKey(request, env) {
+  if (!env.UPLOAD_PASSWORD) {
+    return json({ error: "Upload access is not configured" }, 503);
+  }
+
+  const suppliedPassword = getBearerToken(request.headers.get("authorization"));
+  if (!constantTimeEqual(suppliedPassword, env.UPLOAD_PASSWORD)) {
+    return json({ error: "That upload key is not valid" }, 401, {
+      "www-authenticate": 'Bearer realm="Boring Images"',
+    });
+  }
+
+  return null;
 }
 
 function getBearerToken(header) {
@@ -129,6 +165,17 @@ function encodeObjectKey(key) {
   return key.split("/").map(encodeURIComponent).join("/");
 }
 
+// Accepts the key as it appears in the public URL (each segment encoded) or as one encoded segment.
+function decodeObjectKey(path) {
+  if (path.length > 1024) return "";
+
+  try {
+    return path.split("/").map(decodeURIComponent).join("/");
+  } catch {
+    return "";
+  }
+}
+
 function contentDisposition(name) {
   const fallback = name.replace(/[^a-zA-Z0-9._ -]/g, "_").replace(/["\\]/g, "_").slice(0, 150) || "file";
   return `inline; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(name)}`;
@@ -145,5 +192,6 @@ export const internals = {
   constantTimeEqual,
   createObjectKey,
   decodeFileName,
+  decodeObjectKey,
   encodeObjectKey,
 };
