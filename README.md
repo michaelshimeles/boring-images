@@ -42,10 +42,25 @@ You need Node.js, a Cloudflare account with R2 enabled, and Wrangler authenticat
 
 Open the Worker URL printed by the deploy command, enter your upload key, and drop a file. The app remembers the key in that browser's local storage until **Lock uploader** is selected.
 
+## API
+
+Both routes need the upload key as a Bearer token.
+
+- `POST /api/upload` stores the request body. Send the file name, URL-encoded, in `X-File-Name`. The response holds the public `url` and the object `key`.
+- `DELETE /api/object/<key>` removes an uploaded object from R2. Send the key the way it appears in the public URL path, or as one URL-encoded segment. It answers `200` with `{"deleted": true, "key": "...", "existed": true}`, or `"existed": false` when the object was already gone, so a retry is safe. It only accepts keys this uploader creates (`uploads/YYYY/MM/<uuid>-<name>`) and answers `400` for anything else.
+
+```sh
+curl -X DELETE -H "Authorization: Bearer $UPLOAD_KEY" \
+  "https://YOUR_WORKER.workers.dev/api/object/uploads/2026/12/<uuid>-photo.png"
+```
+
+Uploads are served with `cache-control: public, max-age=31536000, immutable`, so a browser that already loaded a file can keep showing its cached copy after the delete.
+
 ## Security
 
 - Never add the value of `UPLOAD_PASSWORD` to this repository or to `wrangler.jsonc`.
 - Anyone with an uploaded file's R2 URL can view that file. This is intentional.
+- The upload key can also delete uploaded files through `DELETE /api/object/<key>`. Treat it as write access to the bucket's `uploads/` prefix.
 - The public bucket hostname, Worker name, and R2 bucket name are configuration, not credentials.
 - Uploaded objects receive unique keys under `uploads/YYYY/MM/`, so equal filenames do not overwrite one another.
 
